@@ -3493,6 +3493,57 @@ function populateHistoryYearMonth() {
 }
 populateHistoryYearMonth();
 
+// Buscador reutilizable para los selects de descripciones
+let descSearchExpense = null;
+let descSearchIncome = null;
+let descSearchFrom = null;
+let descSearchTo = null;
+
+function normalizeDescText(value) {
+  return (value || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function setupDescriptionSearch(select, input, alwaysVisible = []) {
+  if (!select || !input) return null;
+
+  const applyFilter = () => {
+    const query = normalizeDescText(input.value);
+    Array.from(select.options).forEach(option => {
+      const keep = alwaysVisible.includes(option.value) ||
+        !query ||
+        normalizeDescText(option.textContent).includes(query);
+      option.hidden = !keep;
+      option.disabled = !keep && !option.selected;
+    });
+  };
+
+  const reset = () => {
+    input.value = '';
+    applyFilter();
+  };
+
+  input.addEventListener('input', applyFilter);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      reset();
+    } else if (e.key === 'Enter' && input.value.trim()) {
+      const candidate = Array.from(select.options).find(o => !o.hidden && o.value !== '__new__');
+      if (candidate) {
+        select.value = candidate.value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      e.preventDefault();
+    }
+  });
+  select.addEventListener('change', reset);
+
+  const form = select.closest('form');
+  if (form) form.addEventListener('reset', () => setTimeout(reset, 0));
+
+  return { reset };
+}
+
 // Description catalog for forms
 function loadDescriptionCatalog() {
   const raw = localStorage.getItem('descriptionCatalog');
@@ -3520,7 +3571,7 @@ function populateDescriptionSelects() {
   incomeSelect.innerHTML = incomeOptions;
   // Handler for new description
   const handleNew = (select, type) => {
-    select.addEventListener('change', () => {
+    select.onchange = () => {
       if (select.value === '__new__') {
         const newDesc = prompt('Nueva descripción:');
         if (newDesc && newDesc.trim()) {
@@ -3536,12 +3587,17 @@ function populateDescriptionSelects() {
           populateDescriptionSelects();
         }
       }
-    });
+    };
   };
   handleNew(expenseSelect, 'expense');
   handleNew(incomeSelect, 'income');
+  if (descSearchExpense) descSearchExpense.reset();
+  if (descSearchIncome) descSearchIncome.reset();
 }
 populateDescriptionSelects();
+
+descSearchExpense = setupDescriptionSearch(document.getElementById('expense-text'), document.getElementById('expense-text-search'), ['__new__']);
+descSearchIncome = setupDescriptionSearch(document.getElementById('income-text'), document.getElementById('income-text-search'), ['__new__']);
 
 const chartModeExpenseBtn = document.getElementById('chart-mode-expense');
 const chartModeIncomeBtn = document.getElementById('chart-mode-income');
@@ -3570,6 +3626,9 @@ const selectFrom = document.getElementById('unify-desc-from');
 const selectTo = document.getElementById('unify-desc-to');
 const btnUnifyCancel = document.getElementById('unify-desc-cancel');
 const btnUnifyConfirm = document.getElementById('unify-desc-confirm');
+
+descSearchFrom = setupDescriptionSearch(selectFrom, document.getElementById('unify-desc-from-search'));
+descSearchTo = setupDescriptionSearch(selectTo, document.getElementById('unify-desc-to-search'));
 
 function openUnifyModal() {
   if (!modalUnifyDesc) return;
@@ -3623,7 +3682,7 @@ function openUnifyModal() {
         for (let i = transactions.length - 1; i >= 0; i--) {
           if (transactions[i].text === d) transactions.splice(i, 1);
         }
-        saveTransactions();
+        updateLocalStorage();
         openUnifyModal(); // refresh list
         renderHistoryList();
         alert(`Se eliminaron ${before - transactions.length} movimiento(s).`);
@@ -3652,7 +3711,7 @@ function openUnifyModal() {
           }
         }
         saveDescriptionCatalog(cat);
-        saveTransactions();
+        updateLocalStorage();
         populateDescriptionSelects();
         openUnifyModal();
         renderHistoryList();
@@ -3682,6 +3741,8 @@ function openUnifyModal() {
       }
     };
   }
+  if (descSearchFrom) descSearchFrom.reset();
+  if (descSearchTo) descSearchTo.reset();
   modalUnifyDesc.style.display = 'flex';
 }
 function closeUnifyModal() {
@@ -3705,7 +3766,15 @@ if (btnUnifyConfirm) btnUnifyConfirm.addEventListener('click', () => {
       changed++;
     }
   });
-  saveTransactions();
+  updateLocalStorage();
+  // Mantener el catálogo de descripciones sincronizado
+  const cat = loadDescriptionCatalog();
+  for (const type of ['expense', 'income']) {
+    cat[type] = cat[type].filter(d => d !== from);
+    if (!cat[type].includes(to)) cat[type].push(to);
+  }
+  saveDescriptionCatalog(cat);
+  populateDescriptionSelects();
   closeUnifyModal();
   renderHistoryList();
   alert(`Unificados ${changed} movimiento(s).`);

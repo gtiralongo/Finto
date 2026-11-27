@@ -474,6 +474,16 @@ input::placeholder {
     color: var(--text-muted);
 }
 
+.desc-search {
+    margin-bottom: 6px;
+    padding: 9px 12px;
+    font-size: 0.85rem;
+}
+
+.desc-search::-webkit-search-cancel-button {
+    cursor: pointer;
+}
+
 input:focus,
 select:focus {
     outline: none;
