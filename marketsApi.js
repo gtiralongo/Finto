@@ -175,7 +175,8 @@ async function fetchAllMarketPrices(cryptoSymbols = [], argentinaTickers = [], b
 }
 
 function getPrice(asset, category, prices) {
-  const ticker = asset.toUpperCase();
+  if (!asset) return null;
+  const ticker = String(asset).toUpperCase();
 
   switch (category) {
     case 'acciones':

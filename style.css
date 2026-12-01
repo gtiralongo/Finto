@@ -27,6 +27,7 @@
     --bg: #060914;
     --bg-2: #0d1117;
     --surface: rgba(255, 255, 255, 0.04);
+    --surface-solid: #121722;
     --surface-hover: rgba(255, 255, 255, 0.07);
     --surface-active: rgba(124, 58, 237, 0.15);
 
@@ -60,6 +61,7 @@ body.light-mode {
     --bg: #f8fafc;
     --bg-2: #ffffff;
     --surface: #ffffff;
+    --surface-solid: #ffffff;
     --surface-hover: #f1f5f9;
     --surface-active: rgba(124, 58, 237, 0.1);
     --border: #e2e8f0;
@@ -472,6 +474,23 @@ select {
 
 input::placeholder {
     color: var(--text-muted);
+}
+
+/* Checkboxes y radios no deben heredar el ancho/padding de los inputs de texto */
+input[type="checkbox"],
+input[type="radio"] {
+    width: auto;
+    height: auto;
+    padding: 0;
+    accent-color: var(--primary);
+    flex: 0 0 auto;
+}
+
+/* Los switches personalizados mantienen su tamaño original */
+.switch input {
+    width: 0;
+    height: 0;
+    padding: 0;
 }
 
 .desc-search {
@@ -2138,11 +2157,14 @@ option {
 }
 
 .modal-card {
-    background: var(--surface);
+    background: var(--surface-solid);
     border: 1px solid var(--border);
     border-radius: var(--radius-xl);
     width: 100%;
     max-width: 450px;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
     overflow: hidden;
 }
@@ -2162,6 +2184,9 @@ option {
 
 .modal-body {
     padding: 1.5rem;
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
 }
 
 .modal-footer {

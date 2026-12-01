@@ -40,6 +40,20 @@ var platforms = JSON.parse(localStorage.getItem('platforms')) || [
 var amortizations = JSON.parse(localStorage.getItem('amortizations')) || [];
 var coupons = JSON.parse(localStorage.getItem('coupons')) || [];
 var cauciones = JSON.parse(localStorage.getItem('cauciones')) || [];
+var archivedPlatforms = JSON.parse(localStorage.getItem('archivedPlatforms')) || [];
+var descriptionCatalog = (function () {
+  try {
+    const parsed = JSON.parse(localStorage.getItem('descriptionCatalog') || 'null');
+    if (parsed && typeof parsed === 'object') {
+      return {
+        expense: Array.isArray(parsed.expense) ? parsed.expense : [],
+        income: Array.isArray(parsed.income) ? parsed.income : [],
+        hidden: Array.isArray(parsed.hidden) ? parsed.hidden : []
+      };
+    }
+  } catch (e) {}
+  return { expense: [], income: [], hidden: [] };
+})();
 let currentPrices = JSON.parse(localStorage.getItem('latest_prices')) || {};
 
 async function refreshMarketPrices() {
@@ -2684,14 +2698,33 @@ function updateTransactionsFilterPlatformDropdown() {
   if (!sel) return;
   const current = sel.value;
   sel.innerHTML = '<option value="">Todas las cuentas</option>';
+  const known = new Set(platforms.map(p => p.name));
   const used = [...new Set(transactions.map(t => t.platform).filter(Boolean))].sort();
-  used.forEach(p => {
+  // Cuentas registradas primero
+  platforms.map(p => p.name).sort().forEach(p => {
     const opt = document.createElement('option');
     opt.value = p;
     opt.textContent = p;
     if (p === current) opt.selected = true;
     sel.appendChild(opt);
   });
+  // Cuentas usadas en movimientos pero no registradas
+  used.filter(p => !known.has(p)).forEach(p => {
+    const opt = document.createElement('option');
+    opt.value = p;
+    opt.textContent = `${p} (sin registrar)`;
+    if (p === current) opt.selected = true;
+    sel.appendChild(opt);
+  });
+  // Movimientos sin cuenta
+  const hasNoPlatform = transactions.some(t => !t.platform);
+  if (hasNoPlatform) {
+    const opt = document.createElement('option');
+    opt.value = '__none__';
+    opt.textContent = 'Sin cuenta';
+    if (current === '__none__') opt.selected = true;
+    sel.appendChild(opt);
+  }
 }
 
 function updateSavingsFilterClearBtn() {
@@ -3196,7 +3229,9 @@ function renderHistoryList() {
     );
   }
 
-  if (transactionsFilterPlatform) {
+  if (transactionsFilterPlatform === '__none__') {
+    filtered = filtered.filter(t => !t.platform);
+  } else if (transactionsFilterPlatform) {
     filtered = filtered.filter(t => (t.platform || '') === transactionsFilterPlatform);
   }
 
@@ -3239,13 +3274,18 @@ function addTransactionToHistory(t) {
   li.classList.add(sign);
   if (t.isTransfer) li.classList.add('transfer');
   const icon = t.isTransfer ? '↔' : t.amount < 0 ? '↓' : '↑';
+  // Marca las cuentas que no están registradas en el panel de Cuentas
+  const known = platforms.some(p => p.name === t.platform);
+  const platformLabel = t.platform
+    ? (known ? t.platform : `${t.platform} <span style="color:#f0a020;font-size:0.7rem;">(sin registrar)</span>`)
+    : '<span style="color:#f0a020;font-size:0.7rem;">(sin cuenta)</span>';
   li.innerHTML = `
     <div class="tx-type-dot ${sign}${t.isTransfer ? ' transfer' : ''}">${icon}</div>
     <div class="tx-info">
       <div class="tx-desc">${t.text}</div>
       <div class="tx-meta">
         <span class="tx-date">${fmtDate(t.date)}</span>
-        <span class="tx-platform">${t.platform}</span>
+        <span class="tx-platform">${platformLabel}</span>
       </div>
     </div>
     <span class="tx-amount ${sign}${t.isTransfer ? ' transfer' : ''}">${t.amount > 0 ? '+' : ''}${fmt(t.amount)}</span>
@@ -3545,30 +3585,53 @@ function setupDescriptionSearch(select, input, alwaysVisible = []) {
 }
 
 // Description catalog for forms
+function normalizeDescriptionCatalog(catalog) {
+  const src = catalog && typeof catalog === 'object' ? catalog : {};
+  return {
+    expense: Array.isArray(src.expense) ? src.expense : [],
+    income: Array.isArray(src.income) ? src.income : [],
+    hidden: Array.isArray(src.hidden) ? src.hidden : []
+  };
+}
 function loadDescriptionCatalog() {
+  if (window.descriptionCatalog) {
+    return normalizeDescriptionCatalog(window.descriptionCatalog);
+  }
+  let parsed = null;
   const raw = localStorage.getItem('descriptionCatalog');
   if (raw) {
-    try { return JSON.parse(raw); } catch {}
+    try { parsed = JSON.parse(raw); } catch {}
   }
-  return { expense: [], income: [] };
+  window.descriptionCatalog = normalizeDescriptionCatalog(parsed);
+  return window.descriptionCatalog;
 }
 function saveDescriptionCatalog(catalog) {
-  localStorage.setItem('descriptionCatalog', JSON.stringify(catalog));
+  const normalized = normalizeDescriptionCatalog(catalog);
+  window.descriptionCatalog = normalized;
+  localStorage.setItem('descriptionCatalog', JSON.stringify(normalized));
+  // Sincroniza con la nube (igual que el resto de los datos)
+  if (typeof updateLocalStorage === 'function') updateLocalStorage();
 }
 function populateDescriptionSelects() {
   const expenseSelect = document.getElementById('expense-text');
   const incomeSelect = document.getElementById('income-text');
   if (!expenseSelect || !incomeSelect) return;
   const catalog = loadDescriptionCatalog();
+  const hidden = new Set(catalog.hidden);
   // Fill from catalog or from transactions if empty
   const expenseDescs = new Set([...catalog.expense]);
   transactions.filter(t => t.amount < 0 && !t.isTransfer && !t.isInvestment).forEach(t => expenseDescs.add(t.text));
   const incomeDescs = new Set([...catalog.income]);
   transactions.filter(t => t.amount > 0 && !t.isTransfer && !t.isInvestment).forEach(t => incomeDescs.add(t.text));
-  const expenseOptions = [...expenseDescs].sort().filter(Boolean).map(d => `<option value="${d}">${d}</option>`).join('') + '<option value="__new__">+ Nueva descripción...</option>';
-  const incomeOptions = [...incomeDescs].sort().filter(Boolean).map(d => `<option value="${d}">${d}</option>`).join('') + '<option value="__new__">+ Nueva descripción...</option>';
+  const clean = set => [...set].filter(d => d && !hidden.has(d)).sort();
+  const expenseOptions = clean(expenseDescs).map(d => `<option value="${d}">${d}</option>`).join('') + '<option value="__new__">+ Nueva descripción...</option>';
+  const incomeOptions = clean(incomeDescs).map(d => `<option value="${d}">${d}</option>`).join('') + '<option value="__new__">+ Nueva descripción...</option>';
+  const prevExpense = expenseSelect.value;
+  const prevIncome = incomeSelect.value;
   expenseSelect.innerHTML = expenseOptions;
   incomeSelect.innerHTML = incomeOptions;
+  if (prevExpense && [...expenseSelect.options].some(o => o.value === prevExpense)) expenseSelect.value = prevExpense;
+  if (prevIncome && [...incomeSelect.options].some(o => o.value === prevIncome)) incomeSelect.value = prevIncome;
   // Handler for new description
   const handleNew = (select, type) => {
     select.onchange = () => {
@@ -3636,9 +3699,11 @@ function openUnifyModal() {
   const options = descSet.map(d => `<option value="${d}">${d}</option>`).join('');
   if (selectFrom) selectFrom.innerHTML = options;
   if (selectTo) selectTo.innerHTML = options;
-  // Populate list with counts and delete actions, split by type
+  // Populate list with counts and actions, split by type
   const descListEl = document.getElementById('desc-list');
   if (descListEl) {
+    const catalog = loadDescriptionCatalog();
+    const hiddenSet = new Set(catalog.hidden);
     const countsExpense = {};
     const countsIncome = {};
     const expenseSet = new Set();
@@ -3653,39 +3718,75 @@ function openUnifyModal() {
         countsIncome[d] = (countsIncome[d] || 0) + 1;
       }
     });
+    // El catálogo puede contener descripciones sin movimientos todavía
+    catalog.expense.forEach(d => expenseSet.add(d));
+    catalog.income.forEach(d => incomeSet.add(d));
+    expenseSet.forEach(d => { if (hiddenSet.has(d)) { expenseSet.delete(d); incomeSet.delete(d); } });
+    incomeSet.forEach(d => { if (hiddenSet.has(d)) { expenseSet.delete(d); incomeSet.delete(d); } });
+
     const renderSection = (title, set, counts) => {
-      const items = [...set].sort();
+      const items = [...set].filter(Boolean).sort();
       if (items.length === 0) return '';
       return `<div style="margin-bottom:1rem;">
         <h5 style="margin:0 0 0.5rem 0;font-size:0.85rem;color:var(--text-muted);">${title}</h5>
         ${items.map(d => `
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:0.4rem 0.5rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:#222;margin-bottom:0.35rem;">
-            <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;padding:0.4rem 0.5rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:#222;margin-bottom:0.35rem;width:100%;box-sizing:border-box;">
+            <div style="min-width:0;overflow-wrap:anywhere;">
               <div style="font-weight:600;">${d}</div>
               <div style="font-size:0.75rem;color:var(--text-muted);">${counts[d]||0} movimiento(s)</div>
             </div>
-            <div style="display:flex;gap:0.35rem;">
+            <div style="display:flex;gap:0.35rem;flex:0 0 auto;">
               <button data-desc="${d}" class="btn-edit-desc" style="padding:0.3rem 0.6rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:transparent;color:#8ab4f8;cursor:pointer;font-size:0.75rem;">Editar</button>
-              <button data-desc="${d}" class="btn-delete-desc" style="padding:0.3rem 0.6rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:transparent;color:var(--expense-light);cursor:pointer;font-size:0.75rem;">Eliminar</button>
+              <button data-desc="${d}" class="btn-hide-desc" style="padding:0.3rem 0.6rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:transparent;color:var(--expense-light);cursor:pointer;font-size:0.75rem;">Ocultar</button>
             </div>
           </div>
         `).join('')}
       </div>`;
     };
-    descListEl.innerHTML = renderSection('Gastos', expenseSet, countsExpense) + renderSection('Ingresos', incomeSet, countsIncome);
-    // Attach delete handlers
-    descListEl.querySelectorAll('.btn-delete-desc').forEach(btn => {
+
+    const hiddenItems = [...hiddenSet].filter(Boolean).sort();
+    const renderHidden = hiddenItems.length === 0 ? '' : `
+      <div style="margin-bottom:1rem;">
+        <h5 style="margin:0 0 0.5rem 0;font-size:0.85rem;color:var(--text-muted);">Ocultas (no se muestran en los desplegables, los movimientos se conservan)</h5>
+        ${hiddenItems.map(d => `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;padding:0.4rem 0.5rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:#1c1c1c;margin-bottom:0.35rem;opacity:.8;width:100%;box-sizing:border-box;">
+            <div style="font-weight:600;min-width:0;overflow-wrap:anywhere;">${d}</div>
+            <button data-desc="${d}" class="btn-restore-desc" style="padding:0.3rem 0.6rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:transparent;color:#27ae60;cursor:pointer;font-size:0.75rem;white-space:nowrap;flex:0 0 auto;">Restaurar</button>
+          </div>
+        `).join('')}
+      </div>`;
+
+    descListEl.innerHTML = renderSection('Gastos', expenseSet, countsExpense) + renderSection('Ingresos', incomeSet, countsIncome) + renderHidden;
+
+    // Ocultar (no borra movimientos)
+    descListEl.querySelectorAll('.btn-hide-desc').forEach(btn => {
       btn.addEventListener('click', () => {
         const d = btn.getAttribute('data-desc');
-        if (!confirm(`¿Eliminar todos los movimientos con descripción "${d}"?`)) return;
-        const before = transactions.length;
-        for (let i = transactions.length - 1; i >= 0; i--) {
-          if (transactions[i].text === d) transactions.splice(i, 1);
-        }
-        updateLocalStorage();
-        openUnifyModal(); // refresh list
+        if (!confirm(`¿Ocultar "${d}" de los desplegables?\nLos movimientos NO se eliminan, solo deja de ofrecerse como descripción nueva.`)) return;
+        const cat = loadDescriptionCatalog();
+        if (!cat.hidden.includes(d)) cat.hidden.push(d);
+        cat.expense = cat.expense.filter(x => x !== d);
+        cat.income = cat.income.filter(x => x !== d);
+        saveDescriptionCatalog(cat);
+        populateDescriptionSelects();
+        openUnifyModal();
         renderHistoryList();
-        alert(`Se eliminaron ${before - transactions.length} movimiento(s).`);
+      });
+    });
+    // Restaurar descripción oculta
+    descListEl.querySelectorAll('.btn-restore-desc').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const d = btn.getAttribute('data-desc');
+        const cat = loadDescriptionCatalog();
+        cat.hidden = cat.hidden.filter(x => x !== d);
+        const isExpense = transactions.some(t => t.text === d && t.amount < 0);
+        const isIncome = transactions.some(t => t.text === d && t.amount > 0);
+        if (isExpense && !cat.expense.includes(d)) cat.expense.push(d);
+        if (isIncome && !cat.income.includes(d)) cat.income.push(d);
+        if (!isExpense && !isIncome && !cat.expense.includes(d)) cat.expense.push(d);
+        saveDescriptionCatalog(cat);
+        populateDescriptionSelects();
+        openUnifyModal();
       });
     });
     // Attach edit handlers
@@ -3710,8 +3811,8 @@ function openUnifyModal() {
             cat[type].push(newD.trim());
           }
         }
+        cat.hidden = cat.hidden.filter(x => x !== oldD);
         saveDescriptionCatalog(cat);
-        updateLocalStorage();
         populateDescriptionSelects();
         openUnifyModal();
         renderHistoryList();
@@ -3766,13 +3867,14 @@ if (btnUnifyConfirm) btnUnifyConfirm.addEventListener('click', () => {
       changed++;
     }
   });
-  updateLocalStorage();
   // Mantener el catálogo de descripciones sincronizado
   const cat = loadDescriptionCatalog();
   for (const type of ['expense', 'income']) {
     cat[type] = cat[type].filter(d => d !== from);
     if (!cat[type].includes(to)) cat[type].push(to);
   }
+  cat.hidden = cat.hidden.filter(d => d !== from);
+  // saveDescriptionCatalog sincroniza con la nube (incluye los movimientos renombrados)
   saveDescriptionCatalog(cat);
   populateDescriptionSelects();
   closeUnifyModal();
@@ -4219,6 +4321,8 @@ function init() {
   updateFormSideStats();
   initPlatformTableSorting();
   updatePlatformsUI();
+  if (typeof populateDescriptionSelects === 'function') populateDescriptionSelects();
+  if (typeof updateOrphanPlatformsBadge === 'function') updateOrphanPlatformsBadge();
 
   if (typeof updateSavingsUI === 'function') updateSavingsUI();
 
@@ -4526,6 +4630,29 @@ function populatePlatformsDropdowns() {
 const platformForm = document.getElementById('platform-form');
 const cancelPlatformEditBtn = document.getElementById('cancel-platform-edit');
 
+// Migra todas las referencias a una cuenta (nombre) en todas las colecciones.
+// No borra nada: solo reasigna el nombre.
+function migratePlatformReferences(fromName, toName) {
+  if (!fromName || !toName || fromName === toName) return 0;
+  let moved = 0;
+  const apply = (arr) => {
+    if (!Array.isArray(arr)) return;
+    arr.forEach(item => {
+      if (item && item.platform === fromName) {
+        item.platform = toName;
+        moved++;
+      }
+    });
+  };
+  apply(transactions);
+  apply(savings);
+  apply(closedTrades);
+  apply(amortizations);
+  apply(coupons);
+  apply(cauciones);
+  return moved;
+}
+
 if (platformForm) {
   platformForm.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -4540,6 +4667,14 @@ if (platformForm) {
       // Edit
       const index = platforms.findIndex(p => p.id == id);
       if (index !== -1) {
+        const oldName = platforms[index].name;
+        if (oldName !== name) {
+          // Renombrar una cuenta debe migrar sus movimientos, si no quedan huérfanos
+          const moved = migratePlatformReferences(oldName, name);
+          if (moved > 0) {
+            showToast(`Se actualizaron ${moved} referencias de "${oldName}"`);
+          }
+        }
         platforms[index].name = name;
         platforms[index].initialBalance = initialBalance;
         platforms[index].initialBalanceUSD = initialBalanceUSD;
@@ -4562,6 +4697,8 @@ if (platformForm) {
     resetPlatformForm();
     updatePlatformsUI();
     updateDashboard();
+    renderHistoryList();
+    updateOrphanPlatformsBadge();
   });
 }
 
@@ -4594,22 +4731,72 @@ function editPlatform(id) {
   platformForm.scrollIntoView({ behavior: 'smooth' });
 }
 
+// Cuántas referencias tiene una cuenta en todas las colecciones
+function countPlatformUsage(name) {
+  let total = 0;
+  const count = (arr) => {
+    if (!Array.isArray(arr)) return;
+    total += arr.filter(item => item && item.platform === name).length;
+  };
+  count(transactions);
+  count(savings);
+  count(closedTrades);
+  count(amortizations);
+  count(coupons);
+  count(cauciones);
+  return total;
+}
+
+// Archiva una cuenta (no se borra: queda guardada y se puede recuperar)
+function archivePlatform(platformObj) {
+  if (!platformObj) return;
+  platforms = platforms.filter(plat => plat.id !== platformObj.id);
+  const existing = archivedPlatforms.find(plat => plat.id === platformObj.id);
+  if (!existing) {
+    archivedPlatforms.push({ ...platformObj, archivedAt: Date.now() });
+  }
+}
+
 function deletePlatform(id) {
   const p = platforms.find(plat => plat.id === id);
   if (!p) return;
 
-  const usage = transactions.filter(t => t.platform === p.name).length;
+  const usage = countPlatformUsage(p.name);
+  const others = platforms.filter(x => x.id !== id);
+
   if (usage > 0) {
-    if (!confirm(`Esta plataforma tiene ${usage} movimientos asociados. Si la eliminas, esos movimientos perderán su referencia de plataforma. ¿Continuar?`)) {
+    if (others.length === 0) {
+      alert(`La cuenta "${p.name}" tiene ${usage} movimientos asociados y no hay otras cuentas a las que reasignarlos.\nNo se modificó nada.`);
       return;
     }
+    const list = others.map(x => x.name).join('\n');
+    const dest = prompt(
+      `La cuenta "${p.name}" tiene ${usage} referencias asociadas.\n\n` +
+      `Nada se borra: la cuenta se archiva y sus referencias se reasignan a otra cuenta existente.\n\n` +
+      `Cuentas disponibles:\n${list}\n\nEscribí el nombre exacto de la cuenta destino:`,
+      others[0].name
+    );
+    if (dest === null) return;
+    const destName = dest.trim();
+    const target = others.find(x => x.name === destName);
+    if (!target) {
+      alert('Cuenta destino no válida. No se modificó nada.');
+      return;
+    }
+    if (!confirm(`¿Archivar "${p.name}" y mover sus ${usage} referencias a "${destName}"?\n\nLa cuenta queda guardada (no se borra) y podés recuperarla después.`)) return;
+    migratePlatformReferences(p.name, destName);
+    archivePlatform(p);
   } else {
-    if (!confirm('¿Eliminar esta plataforma?')) return;
+    if (!confirm(`¿Archivar la cuenta "${p.name}"?\n\nNo tiene movimientos asociados. Queda guardada y podés recuperarla después.`)) return;
+    archivePlatform(p);
   }
 
-  platforms = platforms.filter(plat => plat.id !== id);
   updateLocalStorage();
   updatePlatformsUI();
+  updateDashboard();
+  renderHistoryList();
+  updateOrphanPlatformsBadge();
+  showToast(`Cuenta "${p.name}" archivada`);
 }
 
 // ===== MERGE PLATFORMS =====
@@ -4763,7 +4950,13 @@ if (confirmMergeBtn) {
       to.initialBalanceUSD = (parseFloat(to.initialBalanceUSD) || 0) + (parseFloat(from.initialBalanceUSD) || 0);
     }
     
-    // Remove source platform
+    // Archivar la cuenta origen (no se borra: queda recuperable)
+    const mergedPlatforms = platforms.filter(p => p.name === fromName);
+    mergedPlatforms.forEach(p => {
+      if (!archivedPlatforms.find(a => a.id === p.id)) {
+        archivedPlatforms.push({ ...p, archivedAt: Date.now(), mergedInto: toName });
+      }
+    });
     platforms = platforms.filter(p => p.name !== fromName);
     
     updateLocalStorage();
@@ -4776,6 +4969,168 @@ if (confirmMergeBtn) {
     populatePlatformsDropdowns();
     
     alert(`Cuentas unificadas: "${fromName}" → "${toName}"`);
+  });
+}
+
+// ===== RECUPERAR CUENTAS PERDIDAS =====
+const btnRestorePlatforms = document.getElementById('btn-restore-platforms');
+const restorePlatformsModal = document.getElementById('restore-platforms-modal');
+const orphanPlatformsList = document.getElementById('orphan-platforms-list');
+const archivedPlatformsList = document.getElementById('archived-platforms-list');
+const archivedPlatformsSection = document.getElementById('archived-platforms-section');
+const confirmRestoreBtn = document.getElementById('confirm-restore-platforms');
+const closeRestoreBtn = document.getElementById('close-restore-platforms');
+const cancelRestoreBtn = document.getElementById('cancel-restore-platforms');
+
+// Escanea nombres de cuenta usados en los datos que NO están registrados en `platforms`
+function scanOrphanPlatforms() {
+  const known = new Set(platforms.map(p => p.name));
+  const map = {};
+  const register = (arr, key) => {
+    if (!Array.isArray(arr)) return;
+    arr.forEach(item => {
+      const name = item && item.platform;
+      if (!name || known.has(name)) return;
+      if (!map[name]) {
+        map[name] = {
+          name, transactions: 0, savings: 0, closedTrades: 0,
+          amortizations: 0, coupons: 0, cauciones: 0, total: 0
+        };
+      }
+      map[name][key]++;
+      map[name].total++;
+    });
+  };
+  register(transactions, 'transactions');
+  register(savings, 'savings');
+  register(closedTrades, 'closedTrades');
+  register(amortizations, 'amortizations');
+  register(coupons, 'coupons');
+  register(cauciones, 'cauciones');
+  return Object.values(map).sort((a, b) => b.total - a.total);
+}
+
+function updateOrphanPlatformsBadge() {
+  const badge = document.getElementById('orphan-platforms-count');
+  if (!badge) return;
+  const orphans = scanOrphanPlatforms();
+  badge.textContent = orphans.length;
+  badge.style.background = orphans.length > 0 ? '#f0a020' : '#3a3a3a';
+  badge.style.color = orphans.length > 0 ? '#1e1e1e' : 'var(--text-muted)';
+}
+
+function openRestorePlatformsModal() {
+  if (!restorePlatformsModal) return;
+  const orphans = scanOrphanPlatforms();
+
+  if (orphanPlatformsList) {
+    if (orphans.length === 0) {
+      orphanPlatformsList.innerHTML = '<div style="padding:0.75rem;border:1px dashed var(--border);border-radius:var(--radius-sm);color:var(--text-muted);font-size:0.8rem;">No hay cuentas sin registrar. Todas tus cuentas están al día.</div>';
+    } else {
+      orphanPlatformsList.innerHTML = orphans.map(o => {
+        const detail = [];
+        if (o.transactions) detail.push(`${o.transactions} movimiento(s)`);
+        if (o.savings) detail.push(`${o.savings} inversión(es)`);
+        if (o.closedTrades) detail.push(`${o.closedTrades} venta(s)`);
+        if (o.amortizations) detail.push(`${o.amortizations} amortización(es)`);
+        if (o.coupons) detail.push(`${o.coupons} cupón(es)`);
+        if (o.cauciones) detail.push(`${o.cauciones} caución(es)`);
+        return `
+          <label style="display:flex;align-items:center;gap:0.6rem;padding:0.5rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);cursor:pointer;width:100%;max-width:100%;box-sizing:border-box;">
+            <input type="checkbox" class="orphan-platform-check" value="${o.name}" checked style="flex:0 0 auto;">
+            <span style="flex:1 1 auto;min-width:0;overflow-wrap:anywhere;">
+              <span style="font-weight:600;">${o.name}</span>
+              <span style="display:block;font-size:0.72rem;color:var(--text-muted);overflow-wrap:anywhere;">${detail.join(' · ')}</span>
+            </span>
+            <span style="font-size:0.7rem;color:var(--text-muted);white-space:nowrap;flex:0 0 auto;">${o.total} ref.</span>
+          </label>`;
+      }).join('');
+    }
+  }
+
+  // Cuentas archivadas (se pueden restaurar, nunca se pierden)
+  if (archivedPlatformsSection && archivedPlatformsList) {
+    if (!archivedPlatforms || archivedPlatforms.length === 0) {
+      archivedPlatformsSection.style.display = 'none';
+    } else {
+      archivedPlatformsSection.style.display = 'block';
+      archivedPlatformsList.innerHTML = archivedPlatforms.map(p => `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;padding:0.5rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);width:100%;box-sizing:border-box;">
+          <span style="font-weight:600;min-width:0;overflow-wrap:anywhere;">${p.name}</span>
+          <button class="btn-restore-archived" data-id="${p.id}" style="padding:0.3rem 0.6rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:transparent;color:#27ae60;cursor:pointer;font-size:0.75rem;white-space:nowrap;flex:0 0 auto;">Restaurar</button>
+        </div>
+      `).join('');
+      archivedPlatformsList.querySelectorAll('.btn-restore-archived').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.getAttribute('data-id');
+          const idx = archivedPlatforms.findIndex(p => p.id === pid);
+          if (idx === -1) return;
+          const p = archivedPlatforms[idx];
+          if (platforms.some(x => x.name === p.name)) {
+            alert('Ya existe una cuenta con ese nombre.');
+            return;
+          }
+          archivedPlatforms.splice(idx, 1);
+          platforms.push({
+            id: p.id,
+            name: p.name,
+            initialBalance: p.initialBalance || 0,
+            initialBalanceUSD: p.initialBalanceUSD || 0
+          });
+          updateLocalStorage();
+          updatePlatformsUI();
+          updateDashboard();
+          renderHistoryList();
+          updateOrphanPlatformsBadge();
+          openRestorePlatformsModal();
+          showToast(`Cuenta "${p.name}" restaurada`);
+        });
+      });
+    }
+  }
+
+  restorePlatformsModal.style.display = 'flex';
+}
+
+function closeRestorePlatformsModal() {
+  if (restorePlatformsModal) restorePlatformsModal.style.display = 'none';
+}
+
+if (btnRestorePlatforms) btnRestorePlatforms.addEventListener('click', openRestorePlatformsModal);
+if (closeRestoreBtn) closeRestoreBtn.addEventListener('click', closeRestorePlatformsModal);
+if (cancelRestoreBtn) cancelRestoreBtn.addEventListener('click', closeRestorePlatformsModal);
+if (confirmRestoreBtn) {
+  confirmRestoreBtn.addEventListener('click', () => {
+    const checks = Array.from(document.querySelectorAll('.orphan-platform-check:checked'));
+    if (checks.length === 0) {
+      alert('Seleccioná al menos una cuenta.');
+      return;
+    }
+    let added = 0;
+    checks.forEach(cb => {
+      const name = cb.value;
+      if (platforms.some(p => p.name === name)) return;
+      platforms.push({
+        id: generateID(),
+        name: name,
+        initialBalance: 0,
+        initialBalanceUSD: 0
+      });
+      added++;
+    });
+    updateLocalStorage();
+    updateOrphanPlatformsBadge();
+    openRestorePlatformsModal();
+    try {
+      updatePlatformsUI();
+      updateDashboard();
+      renderHistoryList();
+    } catch (err) {
+      console.error('Error al refrescar la interfaz:', err);
+    }
+    if (added > 0) {
+      showToast(`${added} cuenta(s) recuperada(s). Ya podés unificarlas.`);
+    }
   });
 }
 
