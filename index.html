@@ -135,6 +135,29 @@
                                 </div>
                             </div>
                             <div class="setting-divider"></div>
+
+                            <!-- Integración IOL (solo lectura) -->
+                            <div id="iol-integration-card" class="iol-integration-card" style="display: none;">
+                                <div class="iol-integration-main">
+                                    <div class="iol-integration-logo">IOL</div>
+                                    <div class="iol-integration-copy">
+                                        <div class="iol-integration-title-row">
+                                            <h3>Inversiones IOL</h3>
+                                            <span id="iol-status-dot" class="iol-status-dot disconnected"></span>
+                                        </div>
+                                        <p id="iol-status-text">Conectá tu cuenta para sincronizar posiciones automáticamente.</p>
+                                        <p id="iol-last-sync" class="iol-integration-muted"></p>
+                                        <p id="iol-error-text" class="iol-integration-error"></p>
+                                    </div>
+                                </div>
+                                <div class="iol-integration-actions">
+                                    <button type="button" id="iol-connect-btn" class="btn-primary">Conectar IOL</button>
+                                    <button type="button" id="iol-sync-btn" class="btn-outline" style="display: none;">Sincronizar</button>
+                                    <button type="button" id="iol-disconnect-btn" class="btn-outline" style="display: none;">Desconectar</button>
+                                </div>
+                            </div>
+
+                            <div class="setting-divider"></div>
                             <button type="button" id="logout-settings" class="btn-logout-minimal">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
@@ -1133,27 +1156,6 @@
                                 </div>
                             </div>
                         </div>
-                    </div>
-                </div>
-
-                <!-- Integración IOL (solo lectura) -->
-                <div id="iol-integration-card" class="iol-integration-card" style="display: none;">
-                    <div class="iol-integration-main">
-                        <div class="iol-integration-logo">IOL</div>
-                        <div class="iol-integration-copy">
-                            <div class="iol-integration-title-row">
-                                <h3>Inversiones IOL</h3>
-                                <span id="iol-status-dot" class="iol-status-dot disconnected"></span>
-                            </div>
-                            <p id="iol-status-text">Conectá tu cuenta para sincronizar posiciones automáticamente.</p>
-                            <p id="iol-last-sync" class="iol-integration-muted"></p>
-                            <p id="iol-error-text" class="iol-integration-error"></p>
-                        </div>
-                    </div>
-                    <div class="iol-integration-actions">
-                        <button type="button" id="iol-connect-btn" class="btn-primary">Conectar IOL</button>
-                        <button type="button" id="iol-sync-btn" class="btn-outline" style="display: none;">Sincronizar</button>
-                        <button type="button" id="iol-disconnect-btn" class="btn-outline" style="display: none;">Desconectar</button>
                     </div>
                 </div>
 
