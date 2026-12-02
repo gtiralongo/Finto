@@ -20,7 +20,8 @@
     connectedAt: null,
     lastSyncAt: null,
     lastError: null,
-    userId: null
+    userId: null,
+    testQuote: null
   };
 
   let functionsInstance = null;
@@ -83,6 +84,16 @@
     return date.toLocaleString('es-AR');
   }
 
+  function formatQuote(quote) {
+    if (!quote || quote.price == null) return '—';
+    const price = Number(quote.price).toLocaleString('es-AR', { minimumFractionDigits: 2 });
+    const change = quote.changePercent != null
+      ? ` (${quote.changePercent >= 0 ? '+' : ''}${Number(quote.changePercent).toFixed(2)}%)`
+      : '';
+    const sym = quote.symbol || 'GOOGL';
+    return `${sym} ${price}${change}`;
+  }
+
   function renderStatus() {
     const card = document.getElementById('iol-integration-card');
     if (!card) return;
@@ -133,6 +144,16 @@
       errorText.textContent = state.lastError && state.available
         ? state.lastError
         : '';
+    }
+
+    const quoteEl = document.getElementById('iol-test-quote');
+    if (quoteEl) {
+      if (connected && state.testQuote) {
+        quoteEl.textContent = `Cotización de prueba: ${formatQuote(state.testQuote)}`;
+        quoteEl.style.display = 'block';
+      } else {
+        quoteEl.style.display = 'none';
+      }
     }
 
     if (connectBtn) {
@@ -200,6 +221,7 @@
     state.lastSyncAt = null;
     state.lastError = null;
     state.userId = null;
+    state.testQuote = null;
     const card = document.getElementById('iol-integration-card');
     if (card) card.style.display = 'none';
   }
@@ -519,15 +541,13 @@
         passwordInput.value = '';
         await loadStatus();
 
+        // Test: traer cotización de GOOGL como prueba de que la conexión funciona
         try {
-          await syncNow({ silent: true });
-          showToast('IOL conectado y posiciones sincronizadas.', false);
-        } catch (syncError) {
-          showToast(
-            'IOL conectado, pero no se pudieron traer las posiciones. ' +
-            'Probá con "Sincronizar".',
-            true
-          );
+          const quote = await callIOL('iolQuote', { symbol: 'GOOGL' });
+          state.testQuote = quote;
+          showToast(`IOL conectado. GOOGL: ${formatQuote(quote)}`, false);
+        } catch (quoteError) {
+          showToast('IOL conectado (no se pudo traer cotización de prueba).', false);
         }
       } catch (error) {
         const message = getErrorMessage(error);
@@ -567,6 +587,7 @@
       state.usernameMasked = null;
       state.lastSyncAt = null;
       state.lastError = null;
+      state.testQuote = null;
       renderStatus();
       showToast('Cuenta de IOL desconectada.', false);
     } catch (error) {

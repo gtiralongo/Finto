@@ -579,3 +579,34 @@ exports.iolSync = onCall(CALLABLE_OPTIONS, async request => {
     throw mapped;
   }
 });
+
+exports.iolQuote = onCall(CALLABLE_OPTIONS, async request => {
+  const uid = requireUser(request);
+
+  try {
+    const token = await getAccessToken(uid);
+    const symbol = String(request.data?.symbol || 'GOOGL').toUpperCase();
+    const market = String(request.data?.market || 'BCBA');
+    const term = String(request.data?.term || 'T0');
+
+    const data = await withRetry(() =>
+      iolRequest(`/broker/market-data/${symbol}/quote`, {
+        token,
+        query: { market, term }
+      })
+    );
+
+    return {
+      symbol,
+      price: data?.last ?? data?.current_price ?? data?.price ?? null,
+      change: data?.change ?? data?.price_change ?? null,
+      changePercent: data?.change_percent ?? data?.price_change_percent ?? null,
+      currency: data?.currency ?? 'ARS',
+      timestamp: new Date().toISOString()
+    };
+  } catch (error) {
+    const mapped = mapIolError(error, 'No se pudo obtener la cotización.');
+    await saveLastError(uid, mapped.message);
+    throw mapped;
+  }
+});
