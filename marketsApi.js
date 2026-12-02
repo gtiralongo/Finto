@@ -21,6 +21,7 @@ const UNIT_MULTIPLIER = {
   fondos: 1,
   acciones: 1,
   cedears: 1,
+  otros: 1,
   'crypto-ars': 1,
   'crypto-global': 1
 };

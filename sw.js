@@ -1,10 +1,12 @@
-const CACHE_NAME = 'finto-cache-v2';
+const CACHE_NAME = 'finto-cache-v3';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './script.js',
   './firebase-config.js',
+  './marketsApi.js',
+  './iolApi.js',
   './manifest.json',
   './logo.svg'
 ];

@@ -3519,3 +3519,119 @@ tr.selected {
 }
 
 
+
+/* ===== IOL INTEGRATION ===== */
+.iol-integration-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 1.5rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.10), rgba(16, 185, 129, 0.06));
+}
+
+.iol-integration-main {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    min-width: 0;
+}
+
+.iol-integration-logo {
+    width: 46px;
+    height: 46px;
+    flex: 0 0 46px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 14px;
+    background: rgba(99, 102, 241, 0.18);
+    border: 1px solid rgba(99, 102, 241, 0.35);
+    color: var(--primary-light);
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+}
+
+.iol-integration-copy {
+    min-width: 0;
+}
+
+.iol-integration-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 2px;
+}
+
+.iol-integration-title-row h3 {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+}
+
+.iol-integration-copy p {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--text-soft);
+    line-height: 1.4;
+}
+
+.iol-integration-copy .iol-integration-muted {
+    color: var(--text-muted);
+    margin-top: 2px;
+    font-size: 0.72rem;
+}
+
+.iol-integration-copy .iol-integration-error {
+    color: var(--expense-light);
+    margin-top: 3px;
+    font-size: 0.72rem;
+}
+
+.iol-integration-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.iol-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+    background: var(--text-muted);
+}
+
+.iol-status-dot.connected {
+    background: var(--income);
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+}
+
+.iol-status-dot.disconnected {
+    background: var(--text-muted);
+}
+
+.iol-status-dot.error {
+    background: var(--expense);
+    box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.15);
+}
+
+@media (max-width: 720px) {
+    .iol-integration-card {
+        align-items: flex-start;
+    }
+
+    .iol-integration-actions {
+        width: 100%;
+    }
+
+    .iol-integration-actions button {
+        flex: 1 1 auto;
+    }
+}

@@ -56,6 +56,35 @@ var descriptionCatalog = (function () {
 })();
 let currentPrices = JSON.parse(localStorage.getItem('latest_prices')) || {};
 
+// Precio de mercado de un ahorro. Las posiciones importadas desde IOL ya traen
+// su precio y moneda de valuación, así que se usan directamente para evitar
+// mezclar convenciones de TradingView (bonos en ARS) con las de IOL.
+function getSavingMarketPrice(saving) {
+  if (!saving) return null;
+
+  if (saving.source === 'iol' && saving.lastPrice != null) {
+    const iolPrice = parseFloat(saving.lastPrice);
+    return Number.isFinite(iolPrice) && iolPrice > 0 ? iolPrice : null;
+  }
+
+  const category = saving.category || '';
+  const rawPrice = currentPrices && typeof getPrice === 'function'
+    ? getPrice(saving.asset, category, currentPrices)
+    : null;
+  const currency = (saving.currency || 'ARS').toUpperCase();
+
+  if (
+    rawPrice != null &&
+    currency === 'USD' &&
+    ['bonos', 'on', 'letras'].includes(category) &&
+    currentPrices?.arsUsdRate
+  ) {
+    return rawPrice / currentPrices.arsUsdRate;
+  }
+
+  return rawPrice;
+}
+
 async function refreshMarketPrices() {
   if (typeof fetchAllMarketPrices !== 'function') return;
   try {
@@ -441,7 +470,6 @@ function updateKPIs(displayTransactions, displaySavings, displayTrades) {
   const fmtSav = (val, symbol) => `${symbol}${val.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`;
 
   // ── Portfolio Market Value & Return per Currency ──
-  const rate = currentPrices?.arsUsdRate || 1;
   const mkByCur = {};
   const costByCur = {};
   (displaySavings || savings).forEach(s => {
@@ -450,11 +478,7 @@ function updateKPIs(displayTransactions, displaySavings, displayTrades) {
     costByCur[cur] = (costByCur[cur] || 0) + cost;
     const cat = s.category || '';
     const mult = (typeof UNIT_MULTIPLIER !== 'undefined' && UNIT_MULTIPLIER[cat]) || 1;
-    const raw = typeof getPrice === 'function' ? getPrice(s.asset, cat, currentPrices) : null;
-    let curPrice = raw;
-    if (raw != null && cur === 'USD' && ['bonos','on','letras'].includes(cat) && rate > 0) {
-      curPrice = raw / rate;
-    }
+    const curPrice = getSavingMarketPrice(s);
     if (curPrice != null) {
       mkByCur[cur] = (mkByCur[cur] || 0) + s.quantity * curPrice * mult;
     } else {
@@ -671,18 +695,12 @@ function updateCharts(displayTransactions, displaySavings) {
 
   // ── Rendimiento por Activo (% ganancia no realizada) ──
   if (dashSavingsCanvas) {
-    const rate = currentPrices?.arsUsdRate || 1;
     const assetAgg = {};
     (displaySavings || savings).forEach(s => {
       const cost = parseFloat(s.price) || 0;
       const cat = s.category || '';
       const mult = (typeof UNIT_MULTIPLIER !== 'undefined' && UNIT_MULTIPLIER[cat]) || 1;
-      const cur = (s.currency || 'ARS').toUpperCase();
-      const raw = typeof getPrice === 'function' ? getPrice(s.asset, cat, currentPrices) : null;
-      let curPrice = raw;
-      if (raw != null && cur === 'USD' && ['bonos','on','letras'].includes(cat) && rate > 0) {
-        curPrice = raw / rate;
-      }
+      const curPrice = getSavingMarketPrice(s);
       if (!assetAgg[s.asset]) assetAgg[s.asset] = { cost: 0, mktVal: 0 };
       assetAgg[s.asset].cost += cost;
       if (curPrice != null) {
@@ -2112,9 +2130,7 @@ function updateSavingsUI() {
 
     const category = s.category || '';
     const mult = (typeof UNIT_MULTIPLIER !== 'undefined' && UNIT_MULTIPLIER[category]) || 1;
-    const rawPrice = currentPrices && typeof getPrice === 'function' ? getPrice(s.asset, category, currentPrices) : null;
-    const currentPrice = rawPrice != null && s.currency === 'USD' && ['bonos','on','letras'].includes(category) && currentPrices?.arsUsdRate
-      ? rawPrice / currentPrices.arsUsdRate : rawPrice;
+    const currentPrice = getSavingMarketPrice(s);
     const currentValue = currentPrice != null ? s.quantity * currentPrice * mult : null;
     const gainLoss = (currentValue != null && costTotal) ? currentValue - costTotal : null;
 
@@ -2258,9 +2274,7 @@ function updateSavingsUI() {
     const costTotal = parseFloat(s.price) || 0;
     const category = s.category || '';
     const mult = (typeof UNIT_MULTIPLIER !== 'undefined' && UNIT_MULTIPLIER[category]) || 1;
-    const rawPrice = currentPrices && typeof getPrice === 'function' ? getPrice(s.asset, category, currentPrices) : null;
-    const currentPrice = rawPrice != null && cur === 'USD' && ['bonos','on','letras'].includes(category) && currentPrices?.arsUsdRate
-      ? rawPrice / currentPrices.arsUsdRate : rawPrice;
+    const currentPrice = getSavingMarketPrice(s);
     if (currentPrice != null) {
       const currentValue = s.quantity * currentPrice * mult;
       actualByCurrency[cur] = (actualByCurrency[cur] || 0) + currentValue;
@@ -2318,9 +2332,7 @@ function updateSavingsUI() {
     const costTotal = parseFloat(s.price) || 0;
     const category = s.category || '';
     const mult = (typeof UNIT_MULTIPLIER !== 'undefined' && UNIT_MULTIPLIER[category]) || 1;
-    const rawPrice = currentPrices && typeof getPrice === 'function' ? getPrice(s.asset, category, currentPrices) : null;
-    const currentPrice = rawPrice != null && cur === 'USD' && ['bonos','on','letras'].includes(category) && currentPrices?.arsUsdRate
-      ? rawPrice / currentPrices.arsUsdRate : rawPrice;
+    const currentPrice = getSavingMarketPrice(s);
     if (currentPrice != null) {
       const currentValue = s.quantity * currentPrice * mult;
       const gain = currentValue - costTotal;
@@ -2375,9 +2387,10 @@ function updateSavingsUI() {
       const cur = assetsCurrencyData[asset] || 'ARS';
       const category = assetsCategoryData[asset] || '';
       const mult = (typeof UNIT_MULTIPLIER !== 'undefined' && UNIT_MULTIPLIER[category]) || 1;
-      const rawPrice = currentPrices && typeof getPrice === 'function' ? getPrice(asset, category, currentPrices) : null;
-      const currentPrice = rawPrice != null && cur === 'USD' && ['bonos','on','letras'].includes(category) && currentPrices?.arsUsdRate
-        ? rawPrice / currentPrices.arsUsdRate : rawPrice;
+      const iolSaving = savings.find(s => s.source === 'iol' && s.asset === asset && (s.currency || 'ARS').toUpperCase() === cur);
+      const currentPrice = iolSaving
+        ? getSavingMarketPrice(iolSaving)
+        : (currentPrices && typeof getPrice === 'function' ? getPrice(asset, category, currentPrices) : null);
       const currentValue = currentPrice != null ? qty * currentPrice * mult : null;
       const gainLoss = currentValue != null ? currentValue - val : null;
       const gainPct = gainLoss != null && val > 0 ? (gainLoss / val) * 100 : null;

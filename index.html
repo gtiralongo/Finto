@@ -875,6 +875,7 @@
                                         <option value="bonos">Bonos / ON (TradingView)</option>
                                         <option value="fondos">Fondos (FCI - API)</option>
                                         <option value="crypto-global">Crypto Global (Binance)</option>
+                                        <option value="otros">Otros</option>
                                     </select>
                                 </div>
                                 <div class="form-group">
@@ -1135,7 +1136,26 @@
                     </div>
                 </div>
 
-
+                <!-- Integración IOL (solo lectura) -->
+                <div id="iol-integration-card" class="iol-integration-card" style="display: none;">
+                    <div class="iol-integration-main">
+                        <div class="iol-integration-logo">IOL</div>
+                        <div class="iol-integration-copy">
+                            <div class="iol-integration-title-row">
+                                <h3>Inversiones IOL</h3>
+                                <span id="iol-status-dot" class="iol-status-dot disconnected"></span>
+                            </div>
+                            <p id="iol-status-text">Conectá tu cuenta para sincronizar posiciones automáticamente.</p>
+                            <p id="iol-last-sync" class="iol-integration-muted"></p>
+                            <p id="iol-error-text" class="iol-integration-error"></p>
+                        </div>
+                    </div>
+                    <div class="iol-integration-actions">
+                        <button type="button" id="iol-connect-btn" class="btn-primary">Conectar IOL</button>
+                        <button type="button" id="iol-sync-btn" class="btn-outline" style="display: none;">Sincronizar</button>
+                        <button type="button" id="iol-disconnect-btn" class="btn-outline" style="display: none;">Desconectar</button>
+                    </div>
+                </div>
 
                 <div class="form-tabs" style="margin-bottom: 2rem;">
                     <button class="form-tab active" id="tab-investment-portfolio" data-tab-internal="portfolio">
@@ -1243,6 +1263,7 @@
                                             <option value="bonos">Bonos / ON (TradingView)</option>
                                             <option value="fondos">Fondos (FCI - API)</option>
                                             <option value="crypto-global">Crypto Global (Binance)</option>
+                                            <option value="otros">Otros</option>
                                         </select>
                                     </div>
                                     <div class="form-group">
@@ -1305,6 +1326,7 @@
                                 <option value="bonos">Bonos / ON</option>
                                 <option value="fondos">Fondos (FCI)</option>
                                 <option value="crypto-global">Crypto Global</option>
+                                <option value="otros">Otros</option>
                             </select>
                             <button id="savings-filter-clear" title="Limpiar filtros"
                                 style="padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-muted); font-size: 0.8rem; cursor: pointer; display: none; align-items: center; gap: 4px;">
@@ -1747,6 +1769,7 @@
                                 <option value="bonos">Bonos / ON</option>
                                 <option value="fondos">Fondos (FCI)</option>
                                 <option value="crypto-global">Crypto Global</option>
+                                <option value="otros">Otros</option>
                             </select>
                         </div>
                         <div class="form-group">
@@ -2223,9 +2246,11 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-functions-compat.js"></script>
     <script src="firebase-config.js"></script>
     <script src="marketsApi.js"></script>
     <script src="script.js"></script>
+    <script src="iolApi.js"></script>
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
